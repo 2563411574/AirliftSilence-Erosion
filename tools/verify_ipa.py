@@ -17,8 +17,11 @@ SILENT = {
 def main(path: str) -> int:
     with zipfile.ZipFile(path) as z:
         names = z.namelist()
-        app_dirs = sorted({n.split("/")[1] for n in names if n.startswith("Payload/") and "/" in n})
-        if len(app_dirs) != 1 or not app_dirs[0].endswith(".app"):
+        # "Payload/" itself is a directory entry; n.split("/")[1] would be "".
+        app_dirs = sorted({p for n in names
+                           for p in [n.split("/")[1] if n.count("/") >= 1 else ""]
+                           if p.endswith(".app")})
+        if len(app_dirs) != 1:
             print(f"FAIL payload: expected one .app, got {app_dirs}")
             return 1
         app = app_dirs[0]
@@ -41,7 +44,7 @@ def main(path: str) -> int:
 
         found = 0
         for base, want in SILENT.items():
-            hits = [n for n in names if n.split("/")[-1] == base]
+            hits = [n for n in names if n.split("/")[-1] == base and not n.endswith("/")]
             if not hits:
                 print(f"FAIL missing silent asset {base}")
                 return 1
