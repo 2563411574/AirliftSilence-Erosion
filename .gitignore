@@ -5,3 +5,7 @@ xcshareddata/
 *.ipa
 *.xcuserstate
 .ldid.*
+
+__pycache__/
+*.pyc
+.DS_Store
