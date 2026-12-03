@@ -1,0 +1,84 @@
+name: Build unsigned IPA
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: "Runner label that has Xcode with an iOS 26+ SDK (macos-26 / macos-latest / macos-15)"
+        default: "macos-26"
+        required: false
+        type: string
+  push:
+    branches: [main]
+    tags: ["v*"]
+
+concurrency:
+  group: ipa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ipa:
+    runs-on: ${{ inputs.runner || 'macos-26' }}
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Runner info
+        run: |
+          sw_vers
+          xcodebuild -version || true
+
+      - name: Select newest Xcode with iOS 26+ SDK
+        shell: bash
+        run: |
+          set -uo pipefail
+          ls -d /Applications/Xcode*.app || true
+          BEST=""
+          BEST_SDK=0
+          for x in /Applications/Xcode*.app; do
+            [ -d "$x" ] || continue
+            ver="$("$x/Contents/Developer/usr/bin/xcodebuild" -version 2>/dev/null | awk '/Xcode/{print $2}' || true)"
+            sdk="$("$x/Contents/Developer/usr/bin/xcodebuild" -showsdks 2>/dev/null \
+                   | grep -o 'iphoneos[0-9][0-9.]*' | sed 's/^iphoneos//' \
+                   | sort -t. -k1,1n -k2,2n | tail -1 || true)"
+            echo "candidate: $x  Xcode=$ver  iOS SDK=${sdk:-none}"
+            major="${sdk%%.*}"
+            case "$major" in
+              ''|*[!0-9]*) continue ;;
+            esac
+            if [ "$major" -ge 26 ] && [ "$major" -ge "$BEST_SDK" ]; then
+              BEST="$x"; BEST_SDK="$major"
+            fi
+          done
+          if [ -z "$BEST" ]; then
+            echo "::error::No installed Xcode ships an iOS 26+ SDK (deployment target is 26.0)."
+            exit 1
+          fi
+          echo "Using $BEST"
+          sudo xcode-select -s "$BEST"
+          xcodebuild -version
+
+      - name: Build ipa
+        shell: bash
+        run: |
+          chmod +x ./build_ipa.sh
+          ./build_ipa.sh
+
+      - name: Verify ipa contents
+        shell: bash
+        run: |
+          python3 tools/verify_ipa.py Erosion-unsigned.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Erosion-unsigned-ipa
+          path: Erosion-unsigned.ipa
+          if-no-files-found: error
+
+      - name: Attach ipa to release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: Erosion-unsigned.ipa
+          generate_release_notes: true
