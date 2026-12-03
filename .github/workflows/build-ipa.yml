@@ -4,8 +4,8 @@ on:
   workflow_dispatch:
     inputs:
       runner:
-        description: "Runner label that has Xcode with an iOS 26+ SDK (macos-26 / macos-latest / macos-15)"
-        default: "macos-26"
+        description: "Runner label with Xcode containing an iOS 26+ SDK"
+        default: "macos-latest"
         required: false
         type: string
   push:
@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   ipa:
-    runs-on: ${{ inputs.runner || 'macos-26' }}
+    runs-on: ${{ inputs.runner || 'macos-latest' }}
     timeout-minutes: 45
 
     steps:
@@ -52,7 +52,10 @@ jobs:
             fi
           done
           if [ -z "$BEST" ]; then
+            echo "installed SDKs:"
+            xcodebuild -showsdks || true
             echo "::error::No installed Xcode ships an iOS 26+ SDK (deployment target is 26.0)."
+            echo "::notice::Pick a runner label that has Xcode 26+ and re-run, e.g. macos-26 or a newer image."
             exit 1
           fi
           echo "Using $BEST"
